@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Private Image Resizer</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .card {
+            background: white;
+            border-radius: 24px;
+            padding: 32px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 {
+            margin: 0 0 8px 0;
+            color: #333;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 24px;
+            font-size: 14px;
+        }
+        .dropzone {
+            border: 3px dashed #ccc;
+            border-radius: 16px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #f9f9f9;
+        }
+        .dropzone:hover, .drag-over {
+            border-color: #667eea;
+            background: #f0f0ff;
+        }
+        .preview-area {
+            margin-top: 24px;
+            display: none;
+        }
+        .preview-image {
+            max-width: 100%;
+            max-height: 200px;
+            border-radius: 12px;
+            margin-top: 12px;
+        }
+        .button-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin: 24px 0;
+        }
+        .preset-btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .preset-btn:hover {
+            background: #5a67d8;
+            transform: scale(1.02);
+        }
+        .download-btn {
+            background: #48bb78;
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            width: 100%;
+            transition: all 0.2s;
+        }
+        .download-btn:hover {
+            background: #38a169;
+        }
+        .size-input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            margin-top: 8px;
+            font-size: 14px;
+        }
+        .row {
+            margin-top: 16px;
+        }
+        label {
+            font-weight: 600;
+            font-size: 14px;
+            color: #555;
+        }
+        .success {
+            color: #48bb78;
+            text-align: center;
+            margin-top: 12px;
+            font-weight: 500;
+        }
+        footer {
+            text-align: center;
+            margin-top: 24px;
+            color: #999;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>📸 Image Resizer</h1>
+        <div class="subtitle">For you only. No uploads. Everything stays on your computer.</div>
+
+        <div class="dropzone" id="dropzone">
+            📂 Drag & drop an image here<br>
+            or click to select
+            <input type="file" id="fileInput" accept="image/*" style="display: none;">
+        </div>
+
+        <div class="preview-area" id="previewArea">
+            <img id="previewImage" class="preview-image" alt="Preview">
+            <div class="button-group">
+                <button class="preset-btn" data-width="1080" data-height="1080">📱 Instagram (1080x1080)</button>
+                <button class="preset-btn" data-width="1080" data-height="1920">🎵 TikTok (1080x1920)</button>
+                <button class="preset-btn" data-width="1600" data-height="900">🐦 Twitter (1600x900)</button>
+                <button class="preset-btn" data-width="1200" data-height="627">💼 LinkedIn (1200x627)</button>
+                <button class="preset-btn" data-width="1280" data-height="720">▶️ YouTube (1280x720)</button>
+            </div>
+
+            <div class="row">
+                <label>Custom size (width x height)</label>
+                <div style="display: flex; gap: 10px;">
+                    <input type="number" id="customWidth" class="size-input" placeholder="Width">
+                    <input type="number" id="customHeight" class="size-input" placeholder="Height">
+                </div>
+                <button id="customBtn" class="preset-btn" style="margin-top: 10px; width: 100%;">✨ Apply Custom Size</button>
+            </div>
+
+            <button id="downloadBtn" class="download-btn">⬇️ Download Resized Image</button>
+            <div id="successMsg" class="success"></div>
+        </div>
+        <footer>
+            🔒 Your image never leaves this page. 100% private.
+        </footer>
+    </div>
+
+    <script>
+        let currentImageFile = null;
+        let currentResizedBlob = null;
+        let currentDimensions = { width: 0, height: 0 };
+
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const previewArea = document.getElementById('previewArea');
+        const previewImage = document.getElementById('previewImage');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const successMsg = document.getElementById('successMsg');
+        const customWidth = document.getElementById('customWidth');
+        const customHeight = document.getElementById('customHeight');
+        const customBtn = document.getElementById('customBtn');
+
+        // Handle click to upload
+        dropzone.onclick = () => fileInput.click();
+        fileInput.onchange = (e) => handleImage(e.target.files[0]);
+
+        // Handle drag & drop
+        dropzone.ondragover = (e) => {
+            e.preventDefault();
+            dropzone.classList.add('drag-over');
+        };
+        dropzone.ondragleave = () => dropzone.classList.remove('drag-over');
+        dropzone.ondrop = (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('drag-over');
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('image/')) {
+                handleImage(file);
+            } else {
+                alert('Please drop an image file.');
+            }
+        };
+
+        function handleImage(file) {
+            if (!file) return;
+            currentImageFile = file;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImage.src = e.target.result;
+                previewArea.style.display = 'block';
+                successMsg.textContent = '';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function resizeImage(width, height) {
+            if (!currentImageFile) {
+                alert('Please select an image first.');
+                return;
+            }
+
+            successMsg.textContent = '⏳ Resizing...';
+
+            const img = new Image();
+            const reader = new FileReader();
+            
+            const imageLoaded = new Promise((resolve) => {
+                img.onload = resolve;
+            });
+
+            reader.onload = (e) => {
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(currentImageFile);
+            
+            await imageLoaded;
+
+            // Create canvas and resize
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            
+            // Calculate crop to maintain aspect ratio (cover mode)
+            const imgAspect = img.width / img.height;
+            const targetAspect = width / height;
+            
+            let drawWidth, drawHeight, offsetX = 0, offsetY = 0;
+            
+            if (imgAspect > targetAspect) {
+                // Image is wider - crop sides
+                drawHeight = height;
+                drawWidth = img.width * (height / img.height);
+                offsetX = (drawWidth - width) / -2;
+            } else {
+                // Image is taller - crop top/bottom
+                drawWidth = width;
+                drawHeight = img.height * (width / img.width);
+                offsetY = (drawHeight - height) / -2;
+            }
+            
+            ctx.drawImage(img, offsetX, offsetY, drawWidth, drawHeight, 0, 0, width, height);
+            
+            canvas.toBlob((blob) => {
+                currentResizedBlob = blob;
+                currentDimensions = { width, height };
+                successMsg.innerHTML = `✅ Resized to ${width}×${height}! Click download.`;
+            }, 'image/jpeg', 0.92);
+        }
+
+        // Preset buttons
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.onclick = () => {
+                const width = parseInt(btn.dataset.width);
+                const height = parseInt(btn.dataset.height);
+                resizeImage(width, height);
+            };
+        });
+
+        // Custom size
+        customBtn.onclick = () => {
+            const width = parseInt(customWidth.value);
+            const height = parseInt(customHeight.value);
+            if (isNaN(width) || isNaN(height) || width <= 0 || height <= 0) {
+                alert('Please enter valid positive numbers for width and height.');
+                return;
+            }
+            resizeImage(width, height);
+        };
+
+        // Download
+        downloadBtn.onclick = () => {
+            if (!currentResizedBlob) {
+                alert('Please resize an image first.');
+                return;
+            }
+            const url = URL.createObjectURL(currentResizedBlob);
+            const a = document.createElement('a');
+            const originalName = currentImageFile.name.split('.')[0];
+            a.download = `${originalName}_${currentDimensions.width}x${currentDimensions.height}.jpg`;
+            a.href = url;
+            a.click();
+            URL.revokeObjectURL(url);
+            successMsg.innerHTML = `🎉 Downloaded! Check your Downloads folder.`;
+            setTimeout(() => {
+                if (successMsg.innerHTML.includes('Downloaded')) {
+                    successMsg.innerHTML = '';
+                }
+            }, 3000);
+        };
+    </script>
+</body>
+</html>
